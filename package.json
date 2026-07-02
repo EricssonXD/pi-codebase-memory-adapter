@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/user/pi-codebase-memory-adapter"
+    "url": "https://github.com/EricssonXD/pi-codebase-memory-adapter"
   },
   "pi": {
     "extensions": ["./extensions"]
