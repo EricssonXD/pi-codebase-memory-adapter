@@ -36,7 +36,7 @@ pi install git:github.com/EricssonXD/pi-codebase-memory-adapter@main
 
 ## Requirements
 
-- [codebase-memory-mcp](https://github.com/VandeeFeng/codebase-memory-mcp) MCP server connected to pi
+- [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) MCP server connected to pi
 - The project must be indexed (the gate is unconditional — it gates **all** code discovery regardless of whether the MCP server is available)
 
 ## License
