@@ -1,0 +1,19 @@
+{
+  "name": "pi-codebase-memory-adapter",
+  "version": "1.0.0",
+  "description": "Enforce 'graph first' code discovery in pi — blocks grep/find/ls/glob and redirects to codebase-memory-mcp",
+  "keywords": ["pi-package", "pi-extension", "codebase-memory", "graph-first"],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/user/pi-codebase-memory-adapter"
+  },
+  "pi": {
+    "extensions": ["./extensions"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "dependencies": {}
+}
