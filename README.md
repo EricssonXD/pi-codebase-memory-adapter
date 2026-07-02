@@ -9,7 +9,7 @@ When a project is indexed with codebase-memory-mcp, the knowledge graph gives th
 ## Install
 
 ```bash
-pi install npm:pi-codebase-memory-adapter
+pi install git:github.com/EricssonXD/pi-codebase-memory-adapter@main
 ```
 
 ## What it blocks
