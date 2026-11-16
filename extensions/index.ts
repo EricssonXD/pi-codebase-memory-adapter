@@ -28,7 +28,7 @@ const BLOCKED_TOOLS = new Set(["grep", "find", "ls", "glob"]);
 
 // ── Patterns that signal "non-code" use — allow the tool call ─────────────
 const ALLOWED_FILE_EXTS =
-  /\.(md|ya?ml|json|env|txt|xml|toml|properties|cfg|ini|lock|sh|bash|zsh|css|html|svg|png|jpe?g|gif|ico|ttf|woff2?|otf|pdf|zip|gz|tar|xlsx?|csv|tsv)$/;
+  /\.(md|ya?ml|json|jsonl|log|env|txt|xml|toml|properties|cfg|ini|lock|sh|bash|zsh|css|html|svg|png|jpe?g|gif|ico|ttf|woff2?|otf|pdf|zip|gz|tar|xlsx?|csv|tsv)$/;
 
 const ALLOWED_PATH_PATTERNS = [
   /(^|\/)docs\//,
@@ -121,13 +121,85 @@ function isCodeTarget(input: Record<string, unknown>): boolean {
   return anyMatch(CODE_DIR_SIGNALS, target);
 }
 
-function extractBashSubtool(command: string): string | null {
-  const m = command.match(/\b(find|grep|ls|glob)\b/);
-  return m ? m[1] : null;
+/** Words of each simple command in `command`: split on | ; & ( ) ` and newlines outside quotes. */
+export function bashSegments(command: string): string[][] {
+  const segments: string[][] = [];
+  let words: string[] = [];
+  let word = "";
+  let inWord = false;
+  let quote: string | null = null;
+  const endWord = () => {
+    if (inWord) words.push(word);
+    word = "";
+    inWord = false;
+  };
+  const endSegment = () => {
+    endWord();
+    if (words.length) segments.push(words);
+    words = [];
+  };
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else if (ch === "\\" && quote === '"' && i + 1 < command.length) word += command[++i];
+      else word += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      inWord = true;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      word += command[++i];
+      inWord = true;
+    } else if (";|&\n()`".includes(ch)) {
+      endSegment();
+    } else if (/\s/.test(ch)) {
+      endWord();
+    } else {
+      word += ch;
+      inWord = true;
+    }
+  }
+  endSegment();
+  return segments;
 }
 
-function isBashCodeExploration(command: string): boolean {
-  return anyMatch(CODE_DIR_SIGNALS, command);
+const PREFIX_WORDS = new Set(["sudo", "xargs", "env", "time", "nice", "command", "exec"]);
+
+/**
+ * The grep/find/ls/glob a bash command runs on code, or null. Only a simple command whose
+ * own program is one of those, with its own path arguments pointing at code, counts: a grep
+ * filtering piped output, `ls device_logs`, or `.find(` inside a Python heredoc does not.
+ */
+export function gatedBashTool(command: string): string | null {
+  for (const words of bashSegments(command)) {
+    let i = 0;
+    let prefixed = false;
+    while (i < words.length) {
+      const w = words[i];
+      if (/^[A-Za-z_]\w*=/.test(w) || PREFIX_WORDS.has(w)) {
+        prefixed ||= PREFIX_WORDS.has(w);
+        i++;
+      } else if (prefixed && w.startsWith("-")) i++;
+      else break;
+    }
+    let tool = (words[i] ?? "").replace(/^.*\//, "");
+    if (tool === "git" && words[i + 1] === "grep") {
+      tool = "grep";
+      i++;
+    }
+    if (!BLOCKED_TOOLS.has(tool)) continue;
+    const args = words.slice(i + 1);
+    let targets = args.filter((w) => !w.startsWith("-"));
+    // grep's first operand is the pattern, unless -e/-f gave it.
+    if (tool === "grep" && !args.some((w) => /^-[a-zA-Z]*[ef]$|^--(regexp|file)=/.test(w))) {
+      targets = targets.slice(1);
+    }
+    targets.push(...args.filter((w) => w.startsWith("--include=")).map((w) => w.slice(10)));
+    if (targets.some((t) => !ALLOWED_FILE_EXTS.test(t) && anyMatch(CODE_DIR_SIGNALS, t))) {
+      return tool;
+    }
+  }
+  return null;
 }
 
 // ── Extension ─────────────────────────────────────────────────────────────
@@ -189,10 +261,8 @@ export default function (pi: ExtensionAPI) {
     if (tool === "bash") {
       const command = (input.command as string) || "";
 
-      const subtool = extractBashSubtool(command);
-      if (!subtool || !BLOCKED_TOOLS.has(subtool)) return undefined;
-
-      if (isBashCodeExploration(command)) {
+      const subtool = gatedBashTool(command);
+      if (subtool) {
         return {
           block: true,
           reason:
